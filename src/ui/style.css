@@ -750,3 +750,16 @@ button.link:hover { text-decoration: underline; }
 .agua-topo .num small { font-size: .45em; color: var(--fraco); font-weight: 400; }
 .agua-info { display: flex; flex-direction: column; gap: 4px; }
 .agua-info .ok { color: var(--azul); }
+
+/* ---------- servidores: grupos, arrastar, Passbolt, envio ---------- */
+.srv-it[draggable="true"] { cursor: pointer; }
+.srv-it.arrastando { opacity: .4; }
+.srv-grupo.alvo-grupo { background: rgba(167, 139, 250, 0.16); color: var(--txt); border-radius: 5px; outline: 1px dashed var(--roxo); }
+.srv-vazio-grupo { padding: 4px 14px 6px 28px; color: var(--fraco); font-size: .85em; font-style: italic; }
+.pb-res { display: flex; flex-direction: column; gap: 2px; min-height: 1.4em; }
+.pb-res .pb-op { text-align: left; background: none; border: 1px solid transparent; border-radius: 5px; color: var(--txt); padding: 4px 8px; cursor: pointer; font: inherit; }
+.pb-res .pb-op:hover { background: rgba(255, 255, 255, 0.05); border-color: var(--linha2); }
+.sftp-it.alvo-soltar { background: rgba(62, 207, 142, 0.14); outline: 1px dashed var(--verde); }
+.srv-aviso-pb { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 8px 12px; border: 1px solid rgba(224, 184, 107, 0.4); border-radius: 8px; background: rgba(224, 184, 107, 0.06); }
+.srv-aviso-pb .botao { margin-left: auto; }
+#f-grupo { flex: 1; }

@@ -15,7 +15,8 @@ const AJUDA = [
 <h3>autenticação</h3>
 <ul><li><b>senha</b>: guardada cifrada pelo Windows, só abre na sua conta.</li>
 <li><b>chave SSH</b>: aponte o arquivo da chave (e a frase, se tiver).</li>
-<li><b>Pageant</b>: usa as chaves carregadas no agente do PuTTY.</li></ul>
+<li><b>Pageant</b>: usa as chaves carregadas no agente do PuTTY.</li>
+<li><b>Passbolt</b>: a senha vem do cofre da equipe na hora de conectar (veja <a data-ir-ajuda="passbolt">Passbolt</a>).</li></ul>
 <h3>gerar e instalar chave, sem complicação</h3>
 <p>No <b>⋯</b> do servidor › <b>gerar e instalar chave SSH</b>: cria a chave na pasta <code>.ssh</code> do seu usuário, instala no servidor usando a senha atual e passa o cadastro para chave.</p>
 <h3>salto (jump host)</h3>
@@ -33,7 +34,8 @@ const AJUDA = [
 <h3>arquivos (SFTP)</h3>
 <ul><li>Botões <b>terminal</b>, <b>arquivos</b> e <b>lado a lado</b> no topo do servidor.</li>
 <li>Duplo clique abre pasta ou edita arquivo de texto no servidor (<kbd>Ctrl+S</kbd> salva).</li>
-<li>Arraste arquivos do Windows para enviar. Botão direito: baixar, renomear, excluir, copiar caminho, abrir no terminal.</li>
+<li><b>Enviar</b>: botão <b>enviar ▾</b> (arquivos ou uma pasta inteira) ou arraste arquivos e pastas do Windows para a lista. Soltando <b>sobre uma pasta</b>, vai para dentro dela. O progresso aparece na barra de baixo.</li>
+<li>Botão direito: baixar, renomear, excluir, copiar caminho, abrir no terminal.</li>
 <li><kbd>Backspace</kbd> sobe, <kbd>F2</kbd> renomeia, <kbd>Del</kbd> exclui.</li></ul>`],
 
   ['monitor', 'monitoramento e alertas', `
@@ -48,6 +50,26 @@ const AJUDA = [
 <li>Incidentes ficam em <code>incidentes.csv</code> (⚙ › alertas › abrir), que abre no Excel.</li></ul>
 <h3>como coleta</h3>
 <p>A cada 30 s (ajustável) lê <code>/proc</code>, <code>df</code>, <code>ps</code> e <code>systemctl</code> pelo SSH. Servidores importados sem senha só começam a ser monitorados depois que você informa a credencial.</p>`],
+
+  ['grupos', 'grupos', `
+<p>Os servidores ficam organizados em grupos na lista à esquerda.</p>
+<ul><li><b>Arraste</b> um servidor para outro grupo (sobre o nome do grupo ou sobre outro servidor dele). As sessões abertas continuam.</li>
+<li><b>Botão direito no grupo</b>: novo servidor neste grupo, renomear, novo grupo, recolher/expandir, excluir (os servidores vão para "geral").</li>
+<li><b>Botão direito no servidor</b>: abrir, editar e mover para outro grupo (inclusive um novo).</li>
+<li>No cadastro, o campo <b>grupo</b> lista os grupos existentes; "+ novo grupo…" cria outro.</li>
+<li>Grupos vazios continuam na lista até você excluir.</li></ul>`],
+
+  ['passbolt', 'Passbolt', `
+<h3>conectar</h3>
+<ol><li>No Passbolt: <b>Gerenciar conta › Configuração do app de desktop</b> › baixe o <b>kit de conta</b> (arquivo .passbolt).</li>
+<li>Aqui: visão geral › <b>Passbolt</b> › <b>escolher arquivo .passbolt</b> e informe a sua frase secreta. Marque "lembrar" para não pedir de novo neste computador.</li>
+<li>Sem o kit: informe o endereço, o seu ID de usuário (Usuários › seu nome: o ID aparece no endereço) e a chave privada do kit de recuperação (.asc).</li></ol>
+<h3>usar nos servidores</h3>
+<p>Em <b>editar › conexão › autenticação</b>, escolha <b>Passbolt</b> e busque a senha (nome, usuário ou endereço). A senha não é guardada no app: é buscada no Passbolt a cada conexão e fica só na memória por 10 minutos. Se mudar no Passbolt, a próxima conexão já usa a nova.</p>
+<p><b>⇣ › do Passbolt</b> cria servidores a partir das senhas que têm endereço no campo URI (<code>ssh://usuario@10.0.1.10:22</code>, <code>srv.empresa.local</code>…).</p>
+<h3>bloqueado</h3>
+<p>Sem a frase (ao abrir o app, se não marcou "lembrar"), servidores com senha do Passbolt não conectam e aparece um aviso na visão geral com o botão <b>desbloquear</b>.</p>
+<p><b>Segurança:</b> chave privada e frase ficam cifradas pelo Windows, só na sua conta. Você só vê as senhas que o Passbolt já compartilha com você. Contas com MFA (2 fatores) no Passbolt ainda não são suportadas.</p>`],
 
   ['equipe', 'compartilhar com a equipe', `
 <h3>exportar a lista</h3>

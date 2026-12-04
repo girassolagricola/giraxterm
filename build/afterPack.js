@@ -25,6 +25,12 @@ exports.default = async function afterPack(ctx) {
   vi.outputToResourceEntries(res.entries);
   res.outputResource(e);
   fs.writeFileSync(exe, Buffer.from(e.generate()));
+  // build local (alvo "dir"): o electron-builder não grava o app-update.yml; sem ele o app não procura atualizações
+  const yml = path.join(ctx.appOutDir, 'resources', 'app-update.yml');
+  const pub = ((ctx.packager.config.publish || [])[0]) || {};
+  if (!fs.existsSync(yml) && pub.provider === 'github' && pub.owner && !/SEU-USUARIO/.test(pub.owner)) {
+    fs.writeFileSync(yml, `owner: ${pub.owner}\nrepo: ${pub.repo}\nprovider: github\nupdaterCacheDirName: ${pkg.name}-updater\n`);
+  }
   // remove binários do node-pty de outras plataformas
   const lydell = path.join(ctx.appOutDir, 'resources', 'app', 'node_modules', '@lydell');
   if (fs.existsSync(lydell)) for (const d of fs.readdirSync(lydell)) if (/^node-pty-(?!win32-x64)/.test(d)) fs.rmSync(path.join(lydell, d), { recursive: true, force: true });

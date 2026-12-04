@@ -1,11 +1,12 @@
 // GiraXterm — servidores SSH: terminal, SFTP, monitoramento sem agente e alertas.
 // Derivado da aba "servidores" do Devbox (TI Girassol Agrícola).
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, Tray, nativeImage, clipboard, Notification, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, Tray, nativeImage, clipboard, Notification, safeStorage, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { Servidores } = require('./servidores');
 const { Atualizador } = require('./atualizador');
+const { criarPassbolt, registrarIpc } = require('./passbolt-ipc');
 
 const APP_ID = 'br.com.girassolagricola.giraxterm';
 app.setAppUserModelId(APP_ID);
@@ -33,7 +34,9 @@ const materialAtual = () => suportaMaterial() ? (config.material || 'acrylic') :
 // ======================================================================
 // janela, bandeja, notificações
 // ======================================================================
-let win = null, tray = null, servidores = null, atualizador = null, avisouBandeja = false;
+let win = null, tray = null, servidores = null, atualizador = null, avisouBandeja = false, passbolt = null;
+const cifrar = (t) => safeStorage.isEncryptionAvailable() ? 'dpapi:' + safeStorage.encryptString(t).toString('base64') : 'b64:' + Buffer.from(t).toString('base64');
+const decifrar = (t) => !t ? '' : t.startsWith('dpapi:') ? safeStorage.decryptString(Buffer.from(t.slice(6), 'base64')) : Buffer.from(String(t).replace(/^b64:/, ''), 'base64').toString();
 
 function notificar(titulo, corpo, destino) {
   if (!config.notificacoes || !Notification.isSupported()) return;
@@ -145,10 +148,10 @@ app.whenReady().then(() => {
   tray.on('click', () => { if (win && win.isVisible() && win.isFocused()) win.hide(); else mostrarJanela(); });
 
   let srvTimer = null;
+  passbolt = criarPassbolt({ app, session, cifrar, decifrar, aoMudar: () => { if (win && !win.isDestroyed()) win.webContents.send('pb:mudou'); } });
   servidores = new Servidores({
-    pasta: app.getPath('userData'),
-    cifrar: (t) => safeStorage.isEncryptionAvailable() ? 'dpapi:' + safeStorage.encryptString(t).toString('base64') : 'b64:' + Buffer.from(t).toString('base64'),
-    decifrar: (t) => !t ? '' : t.startsWith('dpapi:') ? safeStorage.decryptString(Buffer.from(t.slice(6), 'base64')) : Buffer.from(String(t).replace(/^b64:/, ''), 'base64').toString(),
+    pasta: app.getPath('userData'), cifrar, decifrar, prefixo: 'giraxterm',
+    senhaPassbolt: (id) => passbolt.segredo(id),
     notificar: (t, c, d) => notificar(t, c, d),
     obterConfig: () => config,
     aoMudar: () => { clearTimeout(srvTimer); srvTimer = setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send('srv:mudou'); atualizarBandeja(); }, 250); },
@@ -275,6 +278,8 @@ ipcMain.handle('srv:gravarImportados', (_e, itens) => {
   for (const { s, saltoNome } of criados) if (saltoNome) { const alvo = todos.find(t => t.nome === saltoNome && t.id !== s.id); if (alvo) S().salvarServidor({ id: s.id, salto: alvo.id }); }
   return n;
 });
+
+registrarIpc({ ipcMain, dialog, obterJanela: () => win, pb: { estado: (...a) => passbolt.estado(...a), desbloquear: (...a) => passbolt.desbloquear(...a), bloquear: () => passbolt.bloquear(), esquecer: () => passbolt.esquecer(), definir: (x) => passbolt.definir(x), testar: () => passbolt.testar(), recursos: (f) => passbolt.recursos(f), configurarKit: (k) => passbolt.configurarKit(k), configurar: (d) => passbolt.configurar(d) }, S, enviar: (c, d) => { if (win && !win.isDestroyed()) win.webContents.send(c, d); } });
 
 // ======================================================================
 // IPC: terminal SSH (o terminal do GiraXterm é sempre um canal SSH)

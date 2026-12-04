@@ -19,7 +19,14 @@ contextBridge.exposeInMainWorld('api', {
     gerarChave: inv('srv:gerarChave'), instalarChave: inv('srv:instalarChave'), escolherChave: inv('srv:escolherChave'),
     importar: inv('srv:importar'), importarArquivo: inv('srv:importarArquivo'), exportar: inv('srv:exportar'), gravarImportados: inv('srv:gravarImportados'),
     abrirPastaLocal: inv('srv:abrirPastaLocal'), aoMudar: ouvir('srv:mudou'),
+    criarGrupo: inv('srv:criarGrupo'), renomearGrupo: inv('srv:renomearGrupo'), excluirGrupo: inv('srv:excluirGrupo'), moverParaGrupo: inv('srv:moverParaGrupo'),
+    escolherEnvio: inv('srv:escolherEnvio'), enviarVarios: inv('srv:enviarVarios'), aoProgresso: ouvir('srv:progresso'),
     caminhoDe: (f) => { try { return webUtils.getPathForFile(f); } catch { return null; } },
+  },
+  pb: {
+    estado: inv('pb:estado'), desbloquear: inv('pb:desbloquear'), bloquear: inv('pb:bloquear'), esquecer: inv('pb:esquecer'), esquecerFrase: inv('pb:esquecerFrase'),
+    testar: inv('pb:testar'), recursos: inv('pb:recursos'), importarKit: inv('pb:importarKit'), escolherChave: inv('pb:escolherChave'), configurar: inv('pb:configurar'),
+    aoMudar: ouvir('pb:mudou'),
   },
   clip: { ler: inv('clip:ler'), escrever: inv('clip:escrever') },
   pty: {

@@ -2,7 +2,7 @@
 
 Painel dos servidores Linux da equipe de TI: **terminal SSH**, **arquivos (SFTP)**, **monitoramento sem agente** e **alertas** no Windows, numa janela só. Nasceu da aba "servidores" do Devbox.
 
-> Versão atual: 1.0.1. Manual dentro do app: botão **?** ou **F1**.
+> Versão atual: 1.1.0. Manual dentro do app: botão **?** ou **F1**.
 
 ## O que faz
 
@@ -11,6 +11,9 @@ Painel dos servidores Linux da equipe de TI: **terminal SSH**, **arquivos (SFTP)
 - **Arquivos (SFTP)**: navegar, editar texto no servidor, enviar arrastando, baixar, renomear, excluir. Modo lado a lado com o terminal.
 - **Monitoramento sem agente**: CPU, memória, swap, partições, rede, load, serviços vigiados (com reiniciar), portas e processos, lidos pelo SSH a cada 30 s.
 - **Alertas**: fora do ar, CPU, memória, disco, serviço parado e latência, com limite, duração e nível; silêncio das 22h às 7h para o que não é crítico; incidentes em `incidentes.csv`.
+- **Grupos**: arrastar servidores entre grupos, botão direito para renomear/criar/excluir, grupo escolhido numa lista no cadastro.
+- **Envio de arquivos e pastas** pelo SFTP (botão ou arrastar do Windows, inclusive para dentro de uma pasta), com progresso.
+- **Passbolt**: autenticação "Passbolt" busca a senha no cofre a cada conexão (nada fica salvo no app); importar servidores a partir das senhas com URI. Conexão pelo kit de conta do Passbolt.
 - **Gerar e instalar chave SSH** em um clique.
 - **Compartilhar com a equipe**: exportar a lista de servidores (sem senhas nem chaves privadas) e importar de arquivo, do PuTTY, do `~/.ssh/config` e do Devbox.
 - **Bandeja**: continua monitorando com a janela fechada; abre qualquer servidor pelo menu.
@@ -38,7 +41,7 @@ Electron 45 · xterm.js · ssh2 (JavaScript puro, sem binários nativos).
 
 ## Publicar uma versão
 
-Com o projeto num repositório do GitHub, troque `SEU-USUARIO` no `package.json` pelo usuário/organização e envie uma tag:
+Repositório: https://github.com/girassolagricola/giraxterm. Para publicar, envie uma tag (o publicar-versao.bat faz isso):
 
 ```bash
 git tag v1.0.1 && git push origin v1.0.1

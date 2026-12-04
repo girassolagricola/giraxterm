@@ -21,7 +21,9 @@ const novoId = () => crypto.randomBytes(5).toString('hex');
 const nomeSeguro = (s) => String(s || '').replace(/[^\w@.\-]/g, '');
 
 class Servidores {
-  constructor({ pasta, cifrar, decifrar, notificar, aoMudar, aoIncidente, obterConfig }) {
+  constructor({ pasta, cifrar, decifrar, notificar, aoMudar, aoIncidente, obterConfig, prefixo, senhaPassbolt }) {
+    this.prefixo = prefixo || 'giraxterm';
+    this.senhaPassbolt = senhaPassbolt || (async () => { throw new Error('Passbolt não disponível'); });
     this.pasta = pasta;
     this.arq = path.join(pasta, 'servidores.json');
     this.arqHosts = path.join(pasta, 'known_hosts.json');
@@ -61,17 +63,18 @@ class Servidores {
     let s = d.id ? this.dados.servidores.find(x => x.id === d.id) : null;
     const novo = !s;
     if (!s) { s = { id: novoId(), criado: Date.now() }; this.dados.servidores.push(s); }
-    const campos = ['nome', 'grupo', 'host', 'porta', 'usuario', 'auth', 'chave', 'salto', 'intervalo', 'servicos', 'portas', 'monitorar', 'regras', 'notas', 'pendente'];
+    const campos = ['nome', 'grupo', 'host', 'porta', 'usuario', 'auth', 'chave', 'salto', 'intervalo', 'servicos', 'portas', 'monitorar', 'regras', 'notas', 'pendente', 'passbolt'];
     for (const k of campos) if (d[k] !== undefined) s[k] = d[k];
     s.porta = +s.porta || 22; s.intervalo = Math.max(10, +s.intervalo || 30);
     s.grupo = (s.grupo || 'geral').trim(); s.nome = (s.nome || s.host).trim();
+    if (!(this.dados.grupos || []).includes(s.grupo)) this.dados.grupos = [...(this.dados.grupos || []), s.grupo];
     s.servicos = (Array.isArray(s.servicos) ? s.servicos : String(s.servicos || '').split(/[,\s]+/)).map(nomeSeguro).filter(Boolean);
     s.portas = (Array.isArray(s.portas) ? s.portas : String(s.portas || '').split(/[,\s]+/)).map(Number).filter(p => p > 0 && p < 65536);
     if (s.monitorar === undefined) s.monitorar = true;
     if (d.senha !== undefined) s.senha = d.senha ? this.cifrar(d.senha) : null;
     if (d.frase !== undefined) s.frase = d.frase ? this.cifrar(d.frase) : null;
     // importado sem credencial: o monitoramento liga sozinho quando a senha/chave for informada
-    if (s.pendente && (s.senha || (s.auth === 'chave' && s.chave) || s.auth === 'agente')) { s.pendente = false; s.monitorar = true; }
+    if (s.pendente && (s.senha || (s.auth === 'chave' && s.chave) || s.auth === 'agente' || (s.auth === 'passbolt' && s.passbolt))) { s.pendente = false; s.monitorar = true; }
     this.salvar();
     if (!novo) this.desconectar(s.id);
     this.agendar(s);
@@ -84,6 +87,34 @@ class Servidores {
     this.dados.servidores = this.dados.servidores.filter(s => s.id !== id);
     this.estado.delete(id); this.hist.delete(id);
     this.salvar(); this.aoMudar();
+  }
+
+  // ---------- grupos (podem existir vazios; mover servidor de grupo não derruba as sessões) ----------
+  // grupos explícitos (inclusive vazios) + os usados pelos servidores
+  grupos() { return [...new Set([...(this.dados.grupos || []), ...this.dados.servidores.map(s => s.grupo || 'geral')])].sort((a, b) => a.localeCompare(b, 'pt-BR')); }
+  criarGrupo(nome) {
+    nome = String(nome || '').trim(); if (!nome) throw new Error('dê um nome ao grupo');
+    this.dados.grupos = [...new Set([...(this.dados.grupos || []), nome])]; this.salvar(); this.aoMudar(); return this.grupos();
+  }
+  renomearGrupo(antigo, novo) {
+    novo = String(novo || '').trim(); if (!novo) throw new Error('dê um nome ao grupo');
+    for (const s of this.dados.servidores) if ((s.grupo || 'geral') === antigo) s.grupo = novo;
+    this.dados.grupos = [...new Set((this.dados.grupos || []).map(g => g === antigo ? novo : g))];
+    this.salvar(); this.aoMudar(); return this.grupos();
+  }
+  excluirGrupo(nome) {
+    for (const s of this.dados.servidores) if ((s.grupo || 'geral') === nome) s.grupo = 'geral';
+    this.dados.grupos = (this.dados.grupos || []).filter(g => g !== nome);
+    this.salvar(); this.aoMudar(); return this.grupos();
+  }
+  moverParaGrupo(ids, grupo) {
+    grupo = String(grupo || '').trim() || 'geral';
+    // o grupo de origem continua existindo mesmo que fique vazio
+    const origens = this.dados.servidores.filter(s => ids.includes(s.id)).map(s => s.grupo || 'geral');
+    this.dados.grupos = [...new Set([...(this.dados.grupos || []), ...origens])];
+    for (const s of this.dados.servidores) if (ids.includes(s.id)) s.grupo = grupo;
+    if (!(this.dados.grupos || []).includes(grupo)) this.dados.grupos = [...(this.dados.grupos || []), grupo];
+    this.salvar(); this.aoMudar(); return this.grupos();
   }
 
   salvarRegras(regras) {
@@ -120,6 +151,10 @@ class Servidores {
       if (j.id === s.id) throw new Error('O servidor não pode ser salto de si mesmo');
       const cj = await this.cliente(j.id);
       sock = await new Promise((res, rej) => cj.forwardOut('127.0.0.1', 0, s.host, +s.porta || 22, (e, st) => e ? rej(e) : res(st)));
+    }
+    if (s.auth === 'passbolt') {
+      if (!s.passbolt || !s.passbolt.id) throw new Error('escolha a senha do Passbolt em editar');
+      extra = { ...extra, password: await this.senhaPassbolt(s.passbolt.id) };
     }
     const cfg = this.configSsh(s, sock ? { ...extra, sock } : extra);
     return new Promise((res, rej) => {
@@ -233,6 +268,26 @@ class Servidores {
   async gravarArquivo(id, caminho, txt) { const sf = await this.sftp(id); await new Promise((res, rej) => sf.writeFile(caminho, txt, (e) => e ? rej(e) : res())); }
   async baixar(id, remoto, local) { const sf = await this.sftp(id); await new Promise((res, rej) => sf.fastGet(remoto, local, (e) => e ? rej(e) : res())); }
   async enviar(id, local, remoto) { const sf = await this.sftp(id); await new Promise((res, rej) => sf.fastPut(local, remoto, (e) => e ? rej(e) : res())); }
+  // envia arquivos e pastas inteiras (recursivo); progresso({ feitos, total, nome })
+  async enviarVarios(id, locais, dirRemoto, progresso = () => {}) {
+    const sf = await this.sftp(id);
+    const fila = [];
+    const listar = (local, remoto) => {
+      const st = fs.statSync(local);
+      if (st.isDirectory()) { fila.push({ pasta: remoto }); for (const n of fs.readdirSync(local)) listar(path.join(local, n), path.posix.join(remoto, n)); }
+      else if (st.isFile()) fila.push({ local, remoto, tam: st.size });
+    };
+    for (const l of locais) listar(l, path.posix.join(dirRemoto, path.basename(l)));
+    const total = fila.filter(x => x.local).length; let feitos = 0;
+    for (const it of fila) {
+      if (it.pasta) { await new Promise((res) => sf.mkdir(it.pasta, () => res())); continue; }
+      progresso({ feitos, total, nome: path.basename(it.local) });
+      await new Promise((res, rej) => sf.fastPut(it.local, it.remoto, (e) => e ? rej(new Error(`${path.basename(it.local)}: ${e.message}`)) : res()));
+      feitos++;
+    }
+    progresso({ feitos, total, fim: true });
+    return { arquivos: total, pastas: fila.filter(x => x.pasta).length };
+  }
   async criarPasta(id, caminho) { const sf = await this.sftp(id); await new Promise((res, rej) => sf.mkdir(caminho, (e) => e ? rej(e) : res())); }
   async renomear(id, de, para) { const sf = await this.sftp(id); await new Promise((res, rej) => sf.rename(de, para, (e) => e ? rej(e) : res())); }
   async excluirRemoto(id, caminho, pasta) {
@@ -244,10 +299,10 @@ class Servidores {
   gerarChave(nome, frase) {
     const dir = path.join(os.homedir(), '.ssh');
     fs.mkdirSync(dir, { recursive: true });
-    const base = path.join(dir, 'giraxterm_' + (nomeSeguro(nome) || 'chave').replace(/[@.]/g, '_'));
+    const base = path.join(dir, this.prefixo + '_' + (nomeSeguro(nome) || 'chave').replace(/[@.]/g, '_'));
     let arq = base, n = 1;
     while (fs.existsSync(arq)) arq = `${base}_${++n}`;
-    const par = sshUtils.generateKeyPairSync('ed25519', { comment: `${os.userInfo().username}@${os.hostname()} (giraxterm)`, ...(frase ? { passphrase: frase, cipher: 'aes256-ctr' } : {}) });
+    const par = sshUtils.generateKeyPairSync('ed25519', { comment: `${os.userInfo().username}@${os.hostname()} (${this.prefixo})`, ...(frase ? { passphrase: frase, cipher: 'aes256-ctr' } : {}) });
     fs.writeFileSync(arq, par.private, { mode: 0o600 });
     fs.writeFileSync(arq + '.pub', par.public + '\n');
     if (process.platform === 'win32') execFile('icacls', [arq, '/inheritance:r', '/grant:r', `${os.userInfo().username}:F`], { windowsHide: true }, () => {});
@@ -458,7 +513,7 @@ class Servidores {
       const { _cpu, _net, _cond, ...pub } = e;
       est[s.id] = pub;
     }
-    return { servidores: this.lista(), estado: est, alertas: this.alertas.slice(-100), regras: this.dados.regras, hosts: this.hosts };
+    return { servidores: this.lista(), grupos: this.grupos(), estado: est, alertas: this.alertas.slice(-100), regras: this.dados.regras, hosts: this.hosts };
   }
   historico(id) { return this.hist.get(id) || []; }
   esquecerHost(id) { const s = this.obter(id); delete this.hosts[`${s.host}:${s.porta || 22}`]; this.salvarHosts(); }

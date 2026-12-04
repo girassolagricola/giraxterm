@@ -5,6 +5,7 @@ const Srv = {
 
   async carregar() {
     try { this.d = await api.srv.painel(); } catch { return; }
+    try { this.pb = await api.pb.estado(); } catch { this.pb = null; }
     renderStatus();
     if (E.vista === 'servidores') this.render();
   },
@@ -45,6 +46,7 @@ const Srv = {
   renderLista() {
     const q = ($('#srv-busca').value || '').toLowerCase();
     const grupos = new Map();
+    if (!q) for (const g of (this.d.grupos || [])) grupos.set(g, []);
     for (const s of this.d.servidores) {
       if (q && !(s.nome + ' ' + s.host + ' ' + s.grupo).toLowerCase().includes(q)) continue;
       if (!grupos.has(s.grupo)) grupos.set(s.grupo, []); grupos.get(s.grupo).push(s);
@@ -53,13 +55,14 @@ const Srv = {
     let h = `<div class="srv-it${!this.sel ? ' ativo' : ''}" data-srv=""><span class="vd">◆</span><span class="nm">visão geral</span><span class="fraco">${this.d.servidores.length}</span></div>`;
     for (const [g, lista] of [...grupos.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
       const fechado = this.fechados.has(g);
-      h += `<div class="srv-grupo" data-grupo="${U.esc(g)}">${fechado ? '▸' : '▾'} ${U.esc(g)} · ${lista.length}</div>`;
+      h += `<div class="srv-grupo" data-grupo="${U.esc(g)}" title="botão direito: renomear, novo servidor, excluir">${fechado ? '▸' : '▾'} ${U.esc(g)} · ${lista.length}</div>`;
       if (fechado) continue;
+      if (!lista.length) h += `<div class="srv-vazio-grupo" data-grupo-alvo="${U.esc(g)}">vazio · arraste servidores para cá</div>`;
       for (const s of lista.sort((a, b) => a.nome.localeCompare(b.nome))) {
         const e = this.est(s.id);
         const val = e.status === 'online' ? `${Math.round(e.cpu || 0)}%` : e.status === 'offline' ? 'offline' : e.status === 'erro' ? 'erro' : e.status === 'pausado' ? (s.pendente ? 'sem senha' : 'pausado') : '…';
         const sessoes = this.abertos.get(s.id) ? this.abertos.get(s.id).term.sessoes.size : 0;
-        h += `<div class="srv-it${this.sel === s.id ? ' ativo' : ''}" data-srv="${s.id}" data-dica="${U.esc(`${s.usuario}@${s.host}:${s.porta}${e.so ? '\n' + e.so : ''}${e.erro ? '\n' + e.erro : ''}`)}"><span style="color:${this.corServidor(s)}">●</span><span class="nm">${U.esc(s.nome)}${sessoes ? ' <span class="fraco">›_</span>' : ''}</span><span class="${['offline', 'erro'].includes(e.status) ? 'vm' : 'fraco'}">${val}</span></div>`;
+        h += `<div class="srv-it${this.sel === s.id ? ' ativo' : ''}" data-srv="${s.id}" draggable="true" data-dica="${U.esc(`${s.usuario}@${s.host}:${s.porta}${e.so ? '\n' + e.so : ''}${e.erro ? '\n' + e.erro : ''}`)}"><span style="color:${this.corServidor(s)}">●</span><span class="nm">${U.esc(s.nome)}${sessoes ? ' <span class="fraco">›_</span>' : ''}</span><span class="${['offline', 'erro'].includes(e.status) ? 'vm' : 'fraco'}">${val}</span></div>`;
       }
     }
     if (!this.d.servidores.length) h += '<div class="vazio">nenhum servidor ainda.</div>';
@@ -98,7 +101,8 @@ const Srv = {
       <div class="srv-barra"><b>servidores</b><span class="fraco">${n} monitorado${n > 1 ? 's' : ''}</span><span class="vd">● ${ok} ok</span>
         ${this.d.servidores.length - ok - this.foraDoAr() ? `<span class="al">● ${this.d.servidores.length - ok - this.foraDoAr()} atenção</span>` : ''}${this.foraDoAr() ? `<span class="vm">● ${this.foraDoAr()} fora do ar</span>` : ''}
         <span class="dir"><select id="srv-filtro" aria-label="filtrar por grupo"><option value="">todos os grupos</option>${grupos.map(g => `<option ${g === this.filtroGrupo ? 'selected' : ''}>${U.esc(g)}</option>`).join('')}</select>
-        <button class="mini largo" data-sa="regras">regras de alerta</button><button class="mini largo" data-sa="novo">+ servidor</button></span></div>
+        <button class="mini largo" data-sa="passbolt" title="senhas dos servidores direto do Passbolt">Passbolt${this.pb && this.pb.configurado ? (this.pb.desbloqueado ? ' ●' : ' ○') : ''}</button><button class="mini largo" data-sa="regras">regras de alerta</button><button class="mini largo" data-sa="novo">+ servidor</button></span></div>
+      ${this.pb && !this.pb.desbloqueado && this.d.servidores.some(x => x.auth === 'passbolt') ? `<div class="srv-aviso-pb"><span class="al">●</span> O Passbolt está bloqueado: ${this.d.servidores.filter(x => x.auth === 'passbolt').length} servidor(es) que usam senha do Passbolt não conseguem conectar. <button class="botao" data-sa="passbolt">desbloquear</button></div>` : ''}
       <div class="srv-cartoes">${cards}</div></div>
       <aside class="srv-geral-lado">
         <section><div class="srv-sec-tit"><b>alertas</b><span class="fraco">${ativos.length ? ativos.length + ' ativo' + (ativos.length > 1 ? 's' : '') : 'tudo certo'}</span></div>
@@ -262,7 +266,7 @@ const Srv = {
     el.innerHTML = `<div class="painel"><div class="cab sftp-barra">
         <button class="mini" data-f="voltar" title="voltar">←</button><button class="mini" data-f="subir" title="pasta acima">↑</button><button class="mini" data-f="home" title="pasta inicial">⌂</button>
         <input class="sftp-caminho" spellcheck="false" aria-label="caminho"><button class="mini" data-f="atualizar" title="atualizar">↻</button>
-        <span class="cab-dir"><button class="mini largo" data-f="pasta">+ pasta</button><button class="mini largo" data-f="enviar">enviar</button><button class="mini" data-f="ocultos" title="mostrar ocultos">.*</button></span></div>
+        <span class="cab-dir"><button class="mini largo" data-f="pasta">+ pasta</button><button class="mini largo" data-f="enviar" title="enviar arquivos ou uma pasta inteira (ou arraste do Windows)">enviar ▾</button><button class="mini" data-f="ocultos" title="mostrar ocultos">.*</button></span></div>
       <div class="corpo rolavel sftp-lista" tabindex="0"></div><div class="sftp-rodape fraco"></div></div>`;
     const lista = $('.sftp-lista', el);
     el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => this.acaoSftp(a, b.dataset.f));
@@ -276,14 +280,20 @@ const Srv = {
       else if (e.key === 'Delete' && a.sftp.sel) this.excluirItem(a, a.sftp.sel);
       else if (e.key === 'F2' && a.sftp.sel) this.renomearItem(a, a.sftp.sel);
     });
-    lista.addEventListener('dragover', (e) => { e.preventDefault(); lista.classList.add('soltar'); });
-    lista.addEventListener('dragleave', () => lista.classList.remove('soltar'));
+    const alvoPasta = (e) => { const r = e.target.closest('[data-nome]'); const it = r && this.item(a, r.dataset.nome); return it && it.tipo === 'pasta' ? this.juntar(a.sftp.caminho, it.nome) : null; };
+    lista.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer.types.includes('Files')) return;
+      e.preventDefault(); lista.classList.add('soltar');
+      lista.querySelectorAll('.alvo-soltar').forEach(x => x.classList.remove('alvo-soltar'));
+      const p = alvoPasta(e); if (p) e.target.closest('[data-nome]').classList.add('alvo-soltar');
+    });
+    lista.addEventListener('dragleave', (e) => { if (!lista.contains(e.relatedTarget)) { lista.classList.remove('soltar'); lista.querySelectorAll('.alvo-soltar').forEach(x => x.classList.remove('alvo-soltar')); } });
     lista.addEventListener('drop', async (e) => {
-      e.preventDefault(); lista.classList.remove('soltar');
+      e.preventDefault(); lista.classList.remove('soltar'); lista.querySelectorAll('.alvo-soltar').forEach(x => x.classList.remove('alvo-soltar'));
       const locais = [...e.dataTransfer.files].map(f => api.srv.caminhoDe(f)).filter(Boolean);
       if (!locais.length || !a.sftp.caminho) return;
-      msg(`enviando ${locais.length} arquivo(s)…`);
-      try { await api.srv.enviar(a.id, a.sftp.caminho, locais); msg('enviado para ' + a.sftp.caminho); this.navegar(a, a.sftp.caminho, true); } catch (err) { msg(limparErro(err), true); }
+      const p = alvoPasta(e);
+      this.enviarPara(a, locais, p || a.sftp.caminho);
     });
     // divisor entre SFTP e terminal
     const dv = $('.srv-div-sftp', a.el);
@@ -317,7 +327,7 @@ const Srv = {
     $('.sftp-lista', el).innerHTML = `<div class="sftp-cab"><span>nome</span><span>tamanho</span><span>modificado</span><span>perm.</span></div>` +
       itens.map(i => `<div class="sftp-it ${i.tipo}" data-nome="${U.esc(i.nome)}"><span class="nm">${i.tipo === 'pasta' ? '▸' : i.tipo === 'link' ? '↪' : '·'} ${U.esc(i.nome)}</span><span>${i.tipo === 'pasta' ? '' : fmtTam(i.tamanho)}</span><span>${dt(i.mod)}</span><span>${i.perm}</span></div>`).join('') +
       (itens.length ? '' : '<div class="vazio">pasta vazia</div>');
-    $('.sftp-rodape', el).textContent = `${itens.length} itens${a.sftp.itens.length > itens.length ? ` (${a.sftp.itens.length - itens.length} ocultos)` : ''} · arraste arquivos do Windows para cá para enviar`;
+    $('.sftp-rodape', el).textContent = `${itens.length} itens${a.sftp.itens.length > itens.length ? ` (${a.sftp.itens.length - itens.length} ocultos)` : ''} · arraste arquivos ou pastas do Windows para cá (ou sobre uma pasta) para enviar`;
   },
 
   juntar(dir, nome) { return (dir.endsWith('/') ? dir : dir + '/') + nome; },
@@ -391,9 +401,176 @@ const Srv = {
     else if (f === 'atualizar') this.navegar(a, cam, true);
     else if (f === 'ocultos') { a.sftp.ocultos = !a.sftp.ocultos; this.renderSftp(a); }
     else if (f === 'pasta') { const n = await pedirTexto('nova pasta', 'nome'); if (!n) return; try { await api.srv.criarPasta(a.id, this.juntar(cam, n)); this.navegar(a, cam, true); } catch (e) { msg(limparErro(e), true); } }
-    else if (f === 'enviar') { try { const n = await api.srv.enviar(a.id, cam, []); if (n) { msg(`${n} arquivo(s) enviado(s)`); this.navegar(a, cam, true); } } catch (e) { msg(limparErro(e), true); } }
+    else if (f === 'enviar') {
+      const b = $('.srv-sftp [data-f="enviar"]', a.el); const r = b.getBoundingClientRect();
+      const escolher = async (tipo) => { const l = await api.srv.escolherEnvio(tipo); if (l && l.length) this.enviarPara(a, l, cam); };
+      menu([{ cab: `enviar para ${cam}` }, { rotulo: 'arquivos…', acao: () => escolher('arquivos') }, { rotulo: 'uma pasta inteira…', acao: () => escolher('pasta') }, '-', { cab: 'ou arraste arquivos e pastas do Windows' }], r.left, r.bottom + 4);
+    }
+  },
+  // envia arquivos e pastas (recursivo) mostrando o progresso na barra de baixo
+  async enviarPara(a, locais, dir) {
+    const nome = (this.srv(a.id) || {}).nome || '';
+    const parar = api.srv.aoProgresso((p) => { if (p.id === a.id && !p.fim) msg(`enviando para ${nome}: ${p.feitos + 1}/${p.total} · ${p.nome}`); });
+    try {
+      const r = await api.srv.enviarVarios(a.id, locais, dir);
+      msg(`${r.arquivos} arquivo${r.arquivos === 1 ? '' : 's'}${r.pastas ? ` e ${r.pastas} pasta${r.pastas === 1 ? '' : 's'}` : ''} enviado${r.arquivos === 1 && !r.pastas ? '' : 's'} para ${dir}`);
+      if (a.sftp.caminho) this.navegar(a, a.sftp.caminho, true);
+    } catch (e) { msg(limparErro(e), true); }
+    finally { parar(); }
   },
 };
+
+// ---------- Passbolt ----------
+function pbEndereco(uri) {
+  let u = String(uri || '').trim(); if (!u) return null;
+  let porta = 22; const m = /^([a-z][\w+.-]*):\/\/(.*)$/i.exec(u); if (m) u = m[2];
+  u = u.replace(/[/?#].*$/, ''); const at = u.lastIndexOf('@'); if (at > 0) u = u.slice(at + 1);
+  const pm = /^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/.exec(u); if (!pm) return null;
+  if (pm[2] && !(m && /^https?$/i.test(m[1]))) porta = +pm[2];
+  const host = pm[1].replace(/^\[|\]$/g, ''); return /^[\w.-]+$|^[0-9a-f:]+$/i.test(host) ? { host, porta } : null;
+}
+async function configurarPassbolt(depois) {
+  const e = await api.pb.estado();
+  modal(`<div class="cfg-topo"><h2>Passbolt</h2><span class="versao">${e.configurado ? U.esc(e.usuario || e.url) : 'senhas dos servidores direto do cofre da equipe'}</span></div>
+  <div class="cfg-corpo"><nav class="cfg-nav"><button data-sec="con">conexão</button><button data-sec="como">como funciona</button></nav><div class="cfg-secoes">
+    <div class="cfg-sec" data-sec="con">
+      ${e.configurado ? `<div class="form">
+        <label>Passbolt</label><span style="align-self:center">${U.esc(e.url)}</span>
+        <label>conta</label><span style="align-self:center">${U.esc(e.nome ? e.nome + ' · ' : '')}${U.esc(e.usuario || '')}</span>
+        <label>situação</label><span style="align-self:center" class="${e.desbloqueado ? 'vd' : 'al'}">${e.desbloqueado ? '● desbloqueado' : '● bloqueado: informe a frase secreta'}</span>
+        <label for="pb-frase">frase secreta</label><input id="pb-frase" type="password" autocomplete="off" placeholder="${e.desbloqueado ? 'já desbloqueado' : 'a mesma do Passbolt'}">
+        <label></label><label class="chk"><input type="checkbox" id="pb-lembrar" ${e.lembrar ? 'checked' : ''}> lembrar a frase neste computador (cifrada pelo Windows)</label>
+        <label></label><div class="lin"><button class="botao" id="pb-desbl">${e.desbloqueado ? 'testar' : 'desbloquear e testar'}</button>${e.desbloqueado ? '<button class="botao sec" id="pb-bloq">bloquear</button>' : ''}<button class="botao sec" id="pb-esq">desconectar conta</button></div>
+        <label></label><span id="pb-res" class="fraco"></span>
+      </div>` : `<p class="fraco" style="margin-top:0">Use o <b>kit de conta</b> do Passbolt (o mesmo do app de desktop): no Passbolt, <b>Gerenciar conta › Configuração do app de desktop › baixar o kit de conta</b>. Ele traz o endereço, o seu usuário e a sua chave.</p>
+      <div class="form">
+        <label>kit de conta</label><div class="lin"><button class="botao" id="pb-kit">escolher arquivo .passbolt…</button></div>
+        <label></label><span class="fraco">ou, sem o kit:</span>
+        <label for="pb-url">endereço</label><input id="pb-url" placeholder="https://passbolt.empresa.local" spellcheck="false">
+        <label for="pb-uid">ID do usuário</label><input id="pb-uid" placeholder="8e3874ae-4b40-590b-968a-418f704b9d9a" spellcheck="false">
+        <div class="ajuda">em Usuários, clique no seu nome: o ID aparece no endereço da página</div>
+        <label>chave privada</label><div class="lin"><button class="botao sec" id="pb-asc">escolher .asc (kit de recuperação)…</button><span id="pb-asc-nome" class="fraco" style="align-self:center"></span></div>
+        <label></label><label class="chk"><input type="checkbox" id="pb-inseguro"> aceitar certificado HTTPS não confiável (só se o Passbolt interno usar certificado próprio)</label>
+        <label></label><div class="lin"><button class="botao" id="pb-salvar">salvar</button></div>
+        <label></label><span id="pb-res" class="fraco"></span>
+      </div>`}
+    </div>
+    <div class="cfg-sec" data-sec="como"><div class="ajuda-txt">
+      <p>Com o Passbolt conectado, um servidor pode usar a autenticação <b>Passbolt</b>: você escolhe a senha no cofre e ela é <b>buscada na hora de conectar</b>, sem ficar salva no app. Se a senha mudar no Passbolt, a próxima conexão já usa a nova.</p>
+      <p>Também dá para <b>importar servidores</b> a partir das senhas do Passbolt (⇣ › do Passbolt): o endereço vem do campo URI (ex.: <code>ssh://root@10.0.1.10:22</code> ou <code>srv-erp.local</code>) e o usuário do campo usuário.</p>
+      <p><b>Segurança:</b> a chave privada e (se marcar) a frase ficam cifradas pelo Windows, só na sua conta. As senhas lidas ficam só na memória por 10 minutos. Você só vê as senhas que o Passbolt já compartilha com você.</p>
+      <p><b>Limitação:</b> contas com autenticação em 2 fatores (MFA) ativa no Passbolt não são suportadas por enquanto.</p>
+    </div></div>
+  </div></div>
+  <div class="rodape"><button class="botao sec" data-fechar>fechar</button></div>`, (cx, fechar) => {
+    cx.classList.add('config');
+    const mostrar = (k) => { $$('.cfg-nav button', cx).forEach(b => b.classList.toggle('ativa', b.dataset.sec === k)); $$('.cfg-sec', cx).forEach(sc => sc.classList.toggle('ativa', sc.dataset.sec === k)); };
+    $$('.cfg-nav button', cx).forEach(b => b.onclick = () => mostrar(b.dataset.sec)); mostrar('con');
+    const res = (t, ok) => { const r = $('#pb-res', cx); if (r) { r.innerHTML = t; r.className = ok === true ? 'vd' : ok === false ? 'vm' : 'fraco'; } };
+    const reabrir = () => { fechar(); configurarPassbolt(depois); };
+    if (e.configurado) {
+      $('#pb-desbl', cx).onclick = async () => {
+        res('conectando…');
+        try {
+          const f = $('#pb-frase', cx).value;
+          if (!e.desbloqueado || f) { if (!f) return res('informe a frase secreta', false); await api.pb.desbloquear(f, $('#pb-lembrar', cx).checked); }
+          const t = await api.pb.testar();
+          res(`✓ conectado como ${U.esc(t.usuario)} · ${t.senhas} senha${t.senhas === 1 ? '' : 's'} visíveis`, true);
+          setTimeout(() => { fechar(); if (depois) depois(); }, 900);
+        } catch (er) { res(U.esc(limparErro(er)), false); }
+      };
+      $('#pb-lembrar', cx).onchange = async (ev) => { if (!ev.target.checked) await api.pb.esquecerFrase(); };
+      const bq = $('#pb-bloq', cx); if (bq) bq.onclick = async () => { await api.pb.bloquear(); reabrir(); };
+      $('#pb-esq', cx).onclick = async () => { if (!(await confirmar('desconectar o Passbolt?', 'Apaga daqui a chave e a frase guardadas. Servidores que usam Passbolt ficam sem conseguir conectar até você conectar de novo.'))) return; await api.pb.esquecer(); configurarPassbolt(depois); };
+      setTimeout(() => $('#pb-frase', cx).focus(), 40);
+    } else {
+      let asc = null;
+      $('#pb-kit', cx).onclick = async () => { try { const r = await api.pb.importarKit(); if (r) { reabrir(); msg('kit do Passbolt importado: agora informe a frase secreta'); } } catch (er) { res(U.esc(limparErro(er)), false); } };
+      $('#pb-asc', cx).onclick = async () => { const r = await api.pb.escolherChave(); if (r) { asc = r; $('#pb-asc-nome', cx).textContent = r.nome; } };
+      $('#pb-salvar', cx).onclick = async () => {
+        try { if (!asc) return res('escolha a chave privada (.asc)', false); await api.pb.configurar({ url: $('#pb-url', cx).value, userId: $('#pb-uid', cx).value, arquivoChave: asc.caminho, inseguro: $('#pb-inseguro', cx).checked }); reabrir(); }
+        catch (er) { res(U.esc(limparErro(er)), false); }
+      };
+    }
+  });
+}
+async function importarDoPassbolt() {
+  const e = await api.pb.estado();
+  if (!e.configurado || !e.desbloqueado) return configurarPassbolt(() => importarDoPassbolt());
+  let lista;
+  try { lista = await api.pb.recursos(true); } catch (er) { return msg(limparErro(er), true); }
+  const ja = new Set(Srv.d.servidores.map(s => s.host + ':' + (s.porta || 22)));
+  const itens = lista.map(r => ({ r, end: pbEndereco(r.uri) })).filter(x => x.end);
+  const pareceSsh = (x) => /^(ssh|sftp):\/\//i.test(x.r.uri) || !/^https?:\/\//i.test(x.r.uri);
+  if (!itens.length) return msg('nenhuma senha do Passbolt tem endereço (URI) de servidor', true);
+  const grupos = [...new Set([...(Srv.d.grupos || []), 'geral'])];
+  modal(`<h2>importar do Passbolt</h2><p class="fraco">Senhas que têm um endereço no campo URI. A senha continua só no Passbolt e é buscada a cada conexão. Marcadas: as que parecem SSH (ssh://, IP ou nome sem http).</p>
+    <div class="lin" style="margin:6px 0 10px"><input id="pbi-busca" placeholder="filtrar…" spellcheck="false" style="flex:1"><select id="pbi-grupo">${grupos.map(g => `<option>${U.esc(g)}</option>`).join('')}</select></div>
+    <div class="imp-lista" id="pbi-lista">${itens.map((x, i) => `<label class="chk" data-txt="${U.esc((x.r.nome + ' ' + x.r.usuario + ' ' + x.r.uri).toLowerCase())}"><input type="checkbox" data-imp="${i}" ${pareceSsh(x) && !ja.has(x.end.host + ':' + x.end.porta) ? 'checked' : ''} ${ja.has(x.end.host + ':' + x.end.porta) ? 'disabled' : ''}> <b>${U.esc(x.r.nome)}</b> <span class="fraco">${U.esc(x.r.usuario || '?')}@${U.esc(x.end.host)}:${x.end.porta}${ja.has(x.end.host + ':' + x.end.porta) ? ' · já cadastrado' : ''}</span></label>`).join('')}</div>
+    <div class="rodape"><button class="botao sec" data-fechar>cancelar</button><button class="botao" id="pbi-ok">importar</button></div>`, (cx, fechar) => {
+    $('#pbi-busca', cx).oninput = (ev) => { const q = ev.target.value.toLowerCase(); $$('#pbi-lista [data-txt]', cx).forEach(l => { l.style.display = l.dataset.txt.includes(q) ? '' : 'none'; }); };
+    $('#pbi-ok', cx).onclick = async () => {
+      const grupo = $('#pbi-grupo', cx).value; let n = 0;
+      for (const b of $$('[data-imp]', cx)) {
+        if (!b.checked || b.disabled) continue; const x = itens[+b.dataset.imp];
+        await api.srv.salvar({ nome: x.r.nome, grupo, host: x.end.host, porta: x.end.porta, usuario: x.r.usuario || 'root', auth: 'passbolt', passbolt: { id: x.r.id, nome: x.r.nome }, monitorar: true }); n++;
+      }
+      fechar(); msg(`${n} servidor(es) importado(s) do Passbolt`); Srv.carregar();
+    };
+  });
+}
+
+// ---------- grupos: menu do botão direito e arrastar ----------
+function menuGrupo(g, x, y) {
+  const qtd = Srv.d.servidores.filter(s => s.grupo === g).length;
+  menu([
+    { cab: `grupo ${g}` },
+    { rotulo: 'novo servidor neste grupo…', acao: () => formServidor(null, g) },
+    { rotulo: 'renomear grupo…', acao: async () => { const n = await pedirTexto('renomear grupo', 'novo nome', g); if (n && n !== g) { await tentar(() => api.srv.renomearGrupo(g, n), 'grupo renomeado'); Srv.fechados.delete(g); Srv.carregar(); } } },
+    { rotulo: 'novo grupo…', acao: novoGrupo },
+    '-',
+    { rotulo: Srv.fechados.has(g) ? 'expandir' : 'recolher', acao: () => { Srv.fechados.has(g) ? Srv.fechados.delete(g) : Srv.fechados.add(g); Srv.renderLista(); } },
+    { rotulo: 'recolher todos', acao: () => { (Srv.d.grupos || []).forEach(x => Srv.fechados.add(x)); Srv.renderLista(); } },
+    { rotulo: 'expandir todos', acao: () => { Srv.fechados.clear(); Srv.renderLista(); } },
+    '-',
+    { rotulo: qtd ? `excluir grupo (${qtd} servidor${qtd > 1 ? 'es vão' : ' vai'} para "geral")` : 'excluir grupo', desativado: g === 'geral' && !!qtd, acao: async () => { await tentar(() => api.srv.excluirGrupo(g), 'grupo excluído'); Srv.carregar(); } },
+  ], x, y);
+}
+function menuServidorLista(id, x, y) {
+  const s = Srv.srv(id); if (!s) return;
+  const outros = (Srv.d.grupos || []).filter(g => g !== s.grupo);
+  menu([
+    { cab: s.nome },
+    { rotulo: 'abrir', acao: () => Srv.abrir(id) },
+    { rotulo: 'editar…', acao: () => formServidor(s) },
+    '-',
+    { cab: 'mover para o grupo' },
+    ...outros.map(g => ({ rotulo: g, acao: async () => { await api.srv.moverParaGrupo([id], g); Srv.carregar(); } })),
+    { rotulo: 'novo grupo…', acao: async () => { const n = await pedirTexto('mover para um grupo novo', 'nome do grupo'); if (n) { await api.srv.moverParaGrupo([id], n); Srv.carregar(); } } },
+  ], x, y);
+}
+async function novoGrupo() { const n = await pedirTexto('novo grupo', 'nome do grupo'); if (n) { await tentar(() => api.srv.criarGrupo(n), 'grupo criado'); Srv.carregar(); } }
+(() => {
+  const el = $('#srv-lista'); let arrastando = null;
+  el.addEventListener('contextmenu', (e) => {
+    const g = e.target.closest('.srv-grupo'); if (g) { e.preventDefault(); return menuGrupo(g.dataset.grupo, e.clientX, e.clientY); }
+    const it = e.target.closest('.srv-it[data-srv]'); if (it && it.dataset.srv) { e.preventDefault(); return menuServidorLista(it.dataset.srv, e.clientX, e.clientY); }
+    e.preventDefault(); menu([{ rotulo: 'novo grupo…', acao: novoGrupo }, { rotulo: 'novo servidor…', acao: () => formServidor() }], e.clientX, e.clientY);
+  });
+  el.addEventListener('dragstart', (e) => { const it = e.target.closest('.srv-it[data-srv]'); if (!it || !it.dataset.srv) return; arrastando = it.dataset.srv; it.classList.add('arrastando'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', arrastando); });
+  el.addEventListener('dragend', () => { arrastando = null; el.querySelectorAll('.arrastando,.alvo-grupo').forEach(x => x.classList.remove('arrastando', 'alvo-grupo')); });
+  const grupoDe = (t) => { const g = t.closest('.srv-grupo, .srv-vazio-grupo'); if (g) return g.dataset.grupo || g.dataset.grupoAlvo; const it = t.closest('.srv-it[data-srv]'); const s = it && Srv.srv(it.dataset.srv); return s ? s.grupo : null; };
+  el.addEventListener('dragover', (e) => {
+    if (!arrastando) return; const g = grupoDe(e.target); if (!g) return;
+    e.preventDefault(); el.querySelectorAll('.alvo-grupo').forEach(x => x.classList.remove('alvo-grupo'));
+    const cab = [...el.querySelectorAll('.srv-grupo')].find(x => x.dataset.grupo === g); if (cab) cab.classList.add('alvo-grupo');
+  });
+  el.addEventListener('drop', async (e) => {
+    if (!arrastando) return; e.preventDefault(); const g = grupoDe(e.target); const id = arrastando; arrastando = null;
+    const s = Srv.srv(id); if (!g || !s || s.grupo === g) return Srv.renderLista();
+    await api.srv.moverParaGrupo([id], g); Srv.fechados.delete(g); msg(`${s.nome} → ${g}`); Srv.carregar();
+  });
+})();
 
 // ---------- utilidades ----------
 const limparErro = (e) => String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -411,10 +588,11 @@ function grafico(v, limite) {
 }
 
 // ---------- cadastro ----------
-async function formServidor(s = null) {
+async function formServidor(s = null, grupoInicial = null) {
   const d = Srv.d;
-  const r0 = s || { nome: '', grupo: 'geral', host: '', porta: 22, usuario: 'root', auth: 'senha', intervalo: 30, servicos: [], portas: [], monitorar: true, regras: {} };
-  const grupos = [...new Set(d.servidores.map(x => x.grupo))];
+  const r0 = s || { nome: '', grupo: grupoInicial || 'geral', host: '', porta: 22, usuario: 'root', auth: 'senha', intervalo: 30, servicos: [], portas: [], monitorar: true, regras: {} };
+  const grupos = [...new Set([...(d.grupos || []), ...d.servidores.map(x => x.grupo), r0.grupo || 'geral'])].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const pbEst = await api.pb.estado().catch(() => ({ configurado: false }));
   const regras = d.regras.map(r => ({ ...r, ...((r0.regras || {})[r.chave] || {}) }));
   const nivelSel = (v, i) => `<select data-rg="nivel" data-i="${i}">${[['critico', 'crítico'], ['atencao', 'atenção'], ['info', 'só no painel']].map(([k, n]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
   modal(`<div class="cfg-topo"><h2>${s ? 'editar ' + U.esc(s.nome) : 'novo servidor'}</h2><span class="versao">conexão, monitoramento e alertas</span></div>
@@ -422,13 +600,15 @@ async function formServidor(s = null) {
   <div class="cfg-secoes">
     <div class="cfg-sec" data-sec="con"><div class="form">
       <label for="f-nome">nome</label><input id="f-nome" value="${U.esc(r0.nome)}" placeholder="ex.: srv-erp">
-      <label for="f-grupo">grupo</label><input id="f-grupo" list="f-grupos" value="${U.esc(r0.grupo)}"><datalist id="f-grupos">${grupos.map(g => `<option value="${U.esc(g)}">`).join('')}</datalist>
+      <label for="f-grupo">grupo</label><div class="lin"><select id="f-grupo">${grupos.map(g => `<option ${g === (r0.grupo || 'geral') ? 'selected' : ''}>${U.esc(g)}</option>`).join('')}<option value="@novo">+ novo grupo…</option></select><input id="f-grupo-novo" placeholder="nome do novo grupo" style="display:none"></div>
       <label for="f-host">host : porta</label><div class="lin"><input id="f-host" value="${U.esc(r0.host)}" placeholder="10.0.1.10 ou srv.empresa.local"><input id="f-porta" aria-label="porta" value="${r0.porta}" style="max-width:8ch;flex:none"></div>
       <label for="f-user">usuário</label><input id="f-user" value="${U.esc(r0.usuario)}">
-      <label>autenticação</label><span class="seg" id="f-auth">${[['senha', 'senha'], ['chave', 'chave SSH'], ['agente', 'agente/Pageant']].map(([k, n]) => `<button data-auth="${k}" class="${r0.auth === k ? 'ativa' : ''}">${n}</button>`).join('')}</span>
+      <label>autenticação</label><span class="seg" id="f-auth">${[['senha', 'senha'], ['chave', 'chave SSH'], ['agente', 'agente/Pageant'], ['passbolt', 'Passbolt']].map(([k, n]) => `<button data-auth="${k}" class="${r0.auth === k ? 'ativa' : ''}">${n}</button>`).join('')}</span>
       <label for="f-senha" class="so-senha">senha</label><input id="f-senha" class="so-senha" type="password" autocomplete="off" placeholder="${r0.temSenha ? '•••••• (salva; deixe vazio para manter)' : ''}">
       <label for="f-chave" class="so-chave">chave privada</label><div class="lin so-chave"><input id="f-chave" value="${U.esc(r0.chave || '')}" placeholder="C:\\Users\\voce\\.ssh\\id_ed25519"><button class="mini largo" id="f-chave-esc">…</button><button class="mini largo" id="f-gerar">gerar nova</button></div>
       <label for="f-frase" class="so-chave">frase da chave</label><input id="f-frase" class="so-chave" type="password" autocomplete="off" placeholder="${r0.temFrase ? '•••••• (salva)' : 'opcional'}">
+      <label class="so-pb">senha no Passbolt</label><div class="lin so-pb"><input id="f-pb-busca" placeholder="${pbEst.configurado ? 'buscar no Passbolt (nome, usuário, endereço)…' : 'configure o Passbolt primeiro'}" value="${U.esc((r0.passbolt && r0.passbolt.nome) || '')}" ${pbEst.configurado ? '' : 'disabled'} spellcheck="false" autocomplete="off"><button class="mini largo" id="f-pb-cfg">${pbEst.configurado ? (pbEst.desbloqueado ? 'conectado' : 'desbloquear') : 'configurar…'}</button></div>
+      <label class="so-pb"></label><div class="pb-res so-pb" id="f-pb-res">${r0.passbolt ? `<span class="vd">✓</span> ${U.esc(r0.passbolt.nome)} <span class="fraco">· a senha é buscada no Passbolt a cada conexão (não fica salva aqui)</span>` : '<span class="fraco">a senha fica no Passbolt e é buscada na hora de conectar</span>'}</div>
       <label for="f-salto">via (salto)</label><select id="f-salto"><option value="">direto</option>${d.servidores.filter(x => !s || x.id !== s.id).map(x => `<option value="${x.id}" ${r0.salto === x.id ? 'selected' : ''}>${U.esc(x.nome)}</option>`).join('')}</select>
       <label></label><div class="lin"><button class="botao sec" id="f-testar">testar conexão</button><span id="f-res" class="fraco" style="align-self:center"></span></div>
     </div><p class="nota-cfg">Senhas e frases ficam cifradas pelo Windows, ligadas à sua conta. Na primeira conexão o GiraXterm guarda a identidade do servidor e bloqueia a conexão se ela mudar (proteção contra interceptação).</p></div>
@@ -449,11 +629,38 @@ async function formServidor(s = null) {
     const mostrar = (k) => { $$('.cfg-nav button', cx).forEach(b => b.classList.toggle('ativa', b.dataset.sec === k)); $$('.cfg-sec', cx).forEach(sc => sc.classList.toggle('ativa', sc.dataset.sec === k)); };
     $$('.cfg-nav button', cx).forEach(b => b.onclick = () => mostrar(b.dataset.sec)); mostrar('con');
     let auth = r0.auth || 'senha';
-    const pintarAuth = () => { $$('#f-auth button', cx).forEach(b => b.classList.toggle('ativa', b.dataset.auth === auth)); $$('.so-senha', cx).forEach(x => x.style.display = auth === 'senha' ? '' : 'none'); $$('.so-chave', cx).forEach(x => x.style.display = auth === 'chave' ? '' : 'none'); };
+    const pintarAuth = () => { $$('#f-auth button', cx).forEach(b => b.classList.toggle('ativa', b.dataset.auth === auth)); $$('.so-senha', cx).forEach(x => x.style.display = auth === 'senha' ? '' : 'none'); $$('.so-chave', cx).forEach(x => x.style.display = auth === 'chave' ? '' : 'none'); $$('.so-pb', cx).forEach(x => x.style.display = auth === 'passbolt' ? '' : 'none'); };
+    // grupo: lista dos existentes + novo
+    $('#f-grupo', cx).onchange = (e) => { const novo = e.target.value === '@novo'; $('#f-grupo-novo', cx).style.display = novo ? '' : 'none'; if (novo) $('#f-grupo-novo', cx).focus(); };
+    // Passbolt: busca e escolha da senha
+    let pbSel = r0.passbolt || null;
+    const pbRes = $('#f-pb-res', cx);
+    const pintarPb = (lista) => {
+      pbRes.innerHTML = lista.length ? lista.slice(0, 8).map((r, i) => `<button class="pb-op" data-pb="${i}"><b>${U.esc(r.nome)}</b> <span class="fraco">${U.esc(r.usuario || '')}${r.uri ? ' · ' + U.esc(r.uri) : ''}</span></button>`).join('') : '<span class="fraco">nada encontrado</span>';
+      $$('[data-pb]', pbRes).forEach(b => b.onclick = () => {
+        const r = lista[+b.dataset.pb]; pbSel = { id: r.id, nome: r.nome };
+        $('#f-pb-busca', cx).value = r.nome;
+        if (r.usuario && (!v('#f-user') || v('#f-user') === 'root')) $('#f-user', cx).value = r.usuario;
+        const end = r.uri && pbEndereco(r.uri);
+        if (end && !v('#f-host')) { $('#f-host', cx).value = end.host; $('#f-porta', cx).value = end.porta; }
+        if (!v('#f-nome')) $('#f-nome', cx).value = r.nome;
+        pbRes.innerHTML = `<span class="vd">✓</span> ${U.esc(r.nome)} <span class="fraco">· a senha é buscada no Passbolt a cada conexão</span>`;
+      });
+    };
+    let pbT = null;
+    if ($('#f-pb-busca', cx)) $('#f-pb-busca', cx).oninput = (e) => {
+      clearTimeout(pbT); const q = e.target.value.trim().toLowerCase();
+      pbT = setTimeout(async () => {
+        try { const l = await api.pb.recursos(); pintarPb(l.filter(r => !q || (r.nome + ' ' + r.usuario + ' ' + r.uri).toLowerCase().includes(q))); }
+        catch (er) { pbRes.innerHTML = `<span class="vm">${U.esc(limparErro(er))}</span>`; }
+      }, 250);
+    };
+    $('#f-pb-cfg', cx).onclick = () => configurarPassbolt(() => { fechar(); formServidor(s); });
     $$('#f-auth button', cx).forEach(b => b.onclick = () => { auth = b.dataset.auth; pintarAuth(); }); pintarAuth();
     const v = (id) => $(id, cx).value.trim();
     const coletar = () => {
-      const o = { id: s ? s.id : undefined, nome: v('#f-nome') || v('#f-host'), grupo: v('#f-grupo') || 'geral', host: v('#f-host'), porta: +v('#f-porta') || 22, usuario: v('#f-user'), auth, chave: v('#f-chave'), salto: $('#f-salto', cx).value || null,
+      const grupoSel = $('#f-grupo', cx).value === '@novo' ? v('#f-grupo-novo') : $('#f-grupo', cx).value;
+      const o = { id: s ? s.id : undefined, nome: v('#f-nome') || v('#f-host'), grupo: grupoSel || 'geral', passbolt: auth === 'passbolt' ? pbSel : undefined, host: v('#f-host'), porta: +v('#f-porta') || 22, usuario: v('#f-user'), auth, chave: v('#f-chave'), salto: $('#f-salto', cx).value || null,
         monitorar: $('#f-mon', cx).checked, intervalo: +v('#f-int') || 30, servicos: v('#f-svc'), portas: v('#f-portas') };
       if ($('#f-senha', cx).value) o.senha = $('#f-senha', cx).value;
       if ($('#f-frase', cx).value) o.frase = $('#f-frase', cx).value;
@@ -480,6 +687,7 @@ async function formServidor(s = null) {
       const o = coletar();
       if (!o.host || !o.usuario) { mostrar('con'); return msg('preencha host e usuário', true); }
       if (!s && auth === 'senha' && !o.senha) { mostrar('con'); return msg('informe a senha', true); }
+      if (auth === 'passbolt' && !o.passbolt) { mostrar('con'); return msg('escolha a senha no Passbolt', true); }
       try { const salvo = await api.srv.salvar(o); fechar(); await Srv.carregar(); Srv.abrir(salvo.id); msg(s ? 'servidor atualizado' : 'servidor cadastrado'); }
       catch (e) { msg(limparErro(e), true); }
     };
@@ -542,6 +750,7 @@ function menuImportar(botao) {
     { cab: 'importar' },
     { rotulo: 'do PuTTY, ~/.ssh/config e Devbox', acao: () => importarServidores('locais') },
     { rotulo: 'de um arquivo de lista (.json)…', acao: () => importarServidores('arquivo') },
+    { rotulo: 'do Passbolt (senhas com endereço)…', acao: () => importarDoPassbolt() },
     '-',
     { cab: 'compartilhar com a equipe' },
     { rotulo: 'exportar lista (sem senhas)…', acao: () => exportarServidores() },
@@ -577,6 +786,7 @@ document.addEventListener('click', (e) => {
     if (k === 'novo') return formServidor();
     if (k === 'importar') return menuImportar(b);
     if (k === 'regras') return formRegras();
+    if (k === 'passbolt') return configurarPassbolt(() => Srv.carregar());
     if (k === 'ssh') return Srv.abrir(b.dataset.id);
     if (k === 'coletar') { api.srv.coletar(b.dataset.id); return msg('testando…'); }
     if (k === 'silenciar') { api.srv.silenciar(b.dataset.id, 60); return msg('silenciado por 1 h'); }
@@ -596,6 +806,7 @@ $('#srv-abas').addEventListener('auxclick', (e) => { const b = e.target.closest(
 $('#srv-busca').addEventListener('input', () => Srv.renderLista());
 $('#srv-novo').onclick = () => formServidor();
 $('#srv-importar').onclick = (e) => menuImportar(e.currentTarget);
+api.pb.aoMudar(() => Srv.carregar());
 api.srv.aoMudar(async () => {
   await Srv.carregar();
   // histórico para as miniaturas da visão geral
