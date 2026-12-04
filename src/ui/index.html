@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:">
+  <title>GiraXterm</title>
+  <link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    #titulo .marca .ponto { background: #f2b33d; box-shadow: 0 0 8px rgba(242, 179, 61, .55); }
+    #titulo .marca b { color: #f2b33d; font-weight: 700; }
+    main #v-servidores { display: flex; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header id="titulo">
+      <div class="marca"><span class="ponto"></span><span>gira<b>x</b>term</span></div>
+      <nav id="abas"></nav>
+      <div class="info-titulo" id="info-titulo"></div>
+      <button class="icone oculto" id="btn-atualizar" title="Atualização pronta: clique para reiniciar e instalar">⬆</button>
+      <button class="icone" id="btn-ajuda" title="Manual (F1)">?</button>
+      <button class="icone" id="btn-config" title="Configurações">⚙</button>
+    </header>
+
+    <main>
+      <section class="vista flex ativa" id="v-servidores">
+        <div class="painel pn-srv-lista">
+          <div class="cab">
+            <span class="rot"><b>servidores</b> · <span id="srv-resumo"></span></span>
+            <span class="cab-dir"><button class="mini" id="srv-importar" title="importar / exportar lista">⇣</button><button class="mini" id="srv-novo" title="novo servidor">+</button></span>
+          </div>
+          <div class="busca"><span>›</span><input id="srv-busca" placeholder="buscar servidor…" spellcheck="false"></div>
+          <div class="corpo rolavel" id="srv-lista"></div>
+          <div class="srv-nota fraco">coleta sem agente · credenciais cifradas</div>
+        </div>
+        <div class="divisor v" id="div-srv" title="arraste para redimensionar"></div>
+        <div class="srv-centro"><div class="srv-abas" id="srv-abas"></div><div class="srv-conteudo" id="srv-centro"></div></div>
+      </section>
+    </main>
+
+    <footer id="barra">
+      <div class="status" id="status"></div>
+      <div style="flex:1"></div>
+      <div class="msg" id="msg"></div>
+    </footer>
+  </div>
+
+  <div id="modal" class="modal oculto"><div class="caixa" id="modal-caixa"></div></div>
+  <div id="dica" class="dica oculto"></div>
+
+  <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <script src="util.js"></script>
+  <script src="base.js"></script>
+  <script src="term.js"></script>
+  <script src="servidores.js"></script>
+  <script src="ajuda.js"></script>
+  <script src="init.js"></script>
+</body>
+</html>

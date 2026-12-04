@@ -1,0 +1,77 @@
+{
+  "name": "giraxterm",
+  "productName": "GiraXterm",
+  "version": "1.0.0",
+  "description": "Servidores SSH da equipe: terminal, arquivos (SFTP), monitoramento sem agente e alertas",
+  "main": "src/main.js",
+  "author": "TI Girassol Agrícola",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never",
+    "dist:local": "electron-builder --win dir --x64 --publish never && node build/instalador-local.js",
+    "release": "electron-builder --win --x64 --publish always"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "electron-updater": "^6.8.11",
+    "ssh2": "^1.17.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "pe-library": "^2.0.3",
+    "resedit": "^3.1.1"
+  },
+  "homepage": "https://github.com/SEU-USUARIO/giraxterm",
+  "build": {
+    "appId": "br.com.girassolagricola.giraxterm",
+    "productName": "GiraXterm",
+    "copyright": "Girassol Agrícola",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "asar": false,
+    "npmRebuild": false,
+    "afterPack": "build/afterPack.js",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "GiraXterm",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "artifactName": "GiraXterm-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "SEU-USUARIO",
+        "repo": "giraxterm",
+        "releaseType": "release"
+      }
+    ]
+  }
+}
