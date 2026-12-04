@@ -1,7 +1,7 @@
 {
   "name": "giraxterm",
   "productName": "GiraXterm",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Servidores SSH da equipe: terminal, arquivos (SFTP), monitoramento sem agente e alertas",
   "main": "src/main.js",
   "author": "TI Girassol Agrícola",

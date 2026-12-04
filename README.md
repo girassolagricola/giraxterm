@@ -2,7 +2,7 @@
 
 Painel dos servidores Linux da equipe de TI: **terminal SSH**, **arquivos (SFTP)**, **monitoramento sem agente** e **alertas** no Windows, numa janela só. Nasceu da aba "servidores" do Devbox.
 
-> Versão atual: 1.0.0. Manual dentro do app: botão **?** ou **F1**.
+> Versão atual: 1.0.1. Manual dentro do app: botão **?** ou **F1**.
 
 ## O que faz
 

@@ -1,0 +1,57 @@
+# Gera o instalador do Windows e publica no GitHub Releases quando uma tag v* é enviada.
+#   git tag v1.2.0 && git push origin v1.2.0   (o publicar-versao.bat faz isso)
+# O GiraXterm instalado pelo Releases lê o latest.yml e se atualiza sozinho.
+# O build e o envio são separados: o envio confere que .exe, .blockmap e latest.yml existem e sobe os três.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Versão da tag no package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#v}"
+      - name: Build do instalador
+        shell: bash
+        run: >
+          npx electron-builder --win --x64 --publish never
+          -c.publish.provider=github
+          -c.publish.owner=${{ github.repository_owner }}
+          -c.publish.repo=${{ github.event.repository.name }}
+      - name: latest.yml (atualização automática)
+        shell: bash
+        run: node build/latest-yml.js && ls -la dist
+      - name: Publicar no Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          TAG="${GITHUB_REF_NAME}"
+          shopt -s nullglob
+          EXE=(dist/*-Setup-*.exe)
+          [ ${#EXE[@]} -eq 1 ] || { echo "instalador não encontrado em dist/"; exit 1; }
+          ARQS=("${EXE[0]}" dist/latest.yml)
+          [ -f "${EXE[0]}.blockmap" ] && ARQS+=("${EXE[0]}.blockmap")
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ARQS[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "${ARQS[@]}" --title "${TAG#v}" --notes "Versão ${TAG#v}" --repo "$GITHUB_REPOSITORY"
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
